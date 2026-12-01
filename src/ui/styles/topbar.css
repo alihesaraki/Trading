@@ -1,0 +1,112 @@
+/* 3. Top bar --------------------------------------------------------------- */
+#main {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+/* The toolbar is a single non-wrapping row; its children must shrink or scroll rather than push the chart below the viewport. */
+#bar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--sp-1);
+    min-width: 0;
+    height: clamp(42px, 3.4vw, 54px);
+    padding: 0 clamp(6px, 1vw, 18px);
+    border-bottom: 1px solid var(--bd-strong);
+    background: linear-gradient(180deg, #182131, #121923);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+#bar button {
+    padding: 6px 9px;
+    border: 0;
+    border-radius: var(--r-sm);
+    background: none;
+    font-weight: 500;
+}
+
+#bar button:focus-visible { outline: 2px solid #9cbcff; outline-offset: -2px; }
+#bar button:hover {
+    background: var(--pn-hover);
+}
+
+/* Keep the timeframe strip independently scrollable; the layered gradients hint at hidden items without extra controls. */
+#tfs {
+    display: flex;
+    flex: 1 1 0;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    /* scroll-shadow fade: shows there is more to scroll */
+    background:
+        linear-gradient(to right, var(--bg) 30%, transparent) left center / 24px 100% no-repeat local,
+        linear-gradient(to left, var(--bg) 30%, transparent) right center / 24px 100% no-repeat local,
+        linear-gradient(to right, rgba(0, 0, 0, .45), transparent) left center / 10px 100% no-repeat scroll,
+        linear-gradient(to left, rgba(0, 0, 0, .45), transparent) right center / 10px 100% no-repeat scroll;
+}
+
+#tfs::-webkit-scrollbar {
+    display: none;
+}
+
+#tfs button,
+#btnType,
+#btnInd {
+    flex: none;
+}
+
+#btnType {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    color: var(--tx);
+}
+
+#btnType[aria-expanded="true"] { background: var(--pn-hover); }
+
+#btnInd {
+    min-width: max-content;
+}
+
+#tfs button.on {
+    background: var(--acc-bg);
+    color: #5b8cff;
+}
+
+#scaleWarning {
+    position: absolute;
+    z-index: 20;
+    top: 12px;
+    left: 50%;
+    max-width: min(520px, calc(100% - 24px));
+    transform: translateX(-50%);
+    padding: 9px 12px;
+    border: 1px solid #8b6a32;
+    border-radius: var(--r-md);
+    background: #2a2418;
+    color: #f0d49b;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    box-shadow: var(--shadow);
+}
+
+#scaleWarning[hidden] { display: none; }
+
+.sep {
+    width: 1px;
+    height: 18px;
+    margin: 0 var(--sp-1);
+    background: var(--bd);
+}
+

@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Both jobs use the pinned project runtime; the e2e job adds browser tooling without changing the lockfile.
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies (clean, from the lockfile)
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Reproducibility is checked against the committed, readable dist files below.
+      - name: Rebuild dist from a clean install
+        run: npm run build
+
+      - name: Fail if dist differs from the committed files
+        run: |
+          git diff --exit-code -- dist ':(exclude)dist/min'
+          test -z "$(git status --porcelain -- dist ':(exclude)dist/min')" || { git status --short dist; exit 1; }
+
+      - name: Syntax check
+        run: npm run check:syntax
+
+      - name: Integrity (CSP hashes, SRI)
+        run: npm run check:integrity
+
+      - name: Registry up to date
+        run: npm run test:registry
+
+      - name: Unit and integration tests
+        run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build (dist + minified bundles that index.html loads; dist/min is not committed)
+        run: npm run build:ci
+
+      - name: Install Playwright + Chromium (not saved into package.json or the lockfile)
+        run: |
+          npm install --no-save playwright-core@1.63.0
+          npx playwright-core install --with-deps chromium
+
+      - name: Browser smoke test
+        run: npm run test:e2e:smoke
+
+      - name: Browser rendering test
+        run: npm run test:e2e:rendering

@@ -1,0 +1,646 @@
+/* ==========================================================================
+   Alerts: bell button, manager panel, create/edit dialogs, toasts,
+   indicator-settings tab.
+
+   Design idea: an alert is a horizontal line on the chart, so every row is
+   drawn like one. A rail on the left carries the direction (green = crossing
+   up, red = crossing down, blue = indicator signal, grey = paused) and the
+   target price is the largest thing in the row, like a price-axis tag.
+   Surfaces reuse the app tokens (tokens.css) so the panel matches the chart UI.
+   ========================================================================== */
+
+:root {
+    --al-line: #f0b90b;                       /* same amber as the dashed price line on the chart */
+    --al-line-bg: rgba(240, 185, 11, .12);
+    --al-surface: #1b1f2b;
+    --al-surface-sunken: #151924;
+    --al-border: #2a2e39;
+    --al-border-soft: #232734;
+    --al-danger-bg: rgba(242, 54, 69, .14);
+    --al-signal: #7b8cff;
+    --al-rail-width: 3px;
+    --al-ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* Bell button ------------------------------------------------------------- */
+#btnAlert { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Panel shell ------------------------------------------------------------- */
+#alertPanel {
+    position: fixed; z-index: 60;
+    top: calc(var(--safe-top) + 12px); right: 12px;
+    width: min(360px, calc(100vw - 24px));
+    height: min(640px, calc(100dvh - var(--safe-top) - 24px));
+    max-height: calc(100dvh - 24px);
+    display: flex; flex-direction: column; overflow: visible;
+    background: var(--al-surface); color: var(--tx);
+    border: 1px solid var(--bd-strong); border-radius: var(--r-lg);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .35);
+    font: 13px/1.4 var(--font);
+}
+#alertPanel[hidden], #alertToasts:empty { display: none; }
+#alertPanel.al-moved { right: auto; bottom: auto; }
+#alertPanel.al-dragging { user-select: none; box-shadow: 0 20px 48px rgba(0, 0, 0, .65), 0 0 0 1px var(--al-line); }
+#alertPanel button { cursor: pointer; }
+#alertPanel button:focus-visible,
+#alertPanel input:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+/* Tabs: the top strip is also the drag handle (grip above the labels) ----- */
+#alertPanel .al-tabs {
+    position: relative; flex: 0 0 auto; display: flex; gap: 20px;
+    padding: 16px 16px 0;
+    border-bottom: 1px solid var(--al-border);
+    cursor: grab; touch-action:none; user-select: none;
+}
+#alertPanel .al-tabs::before {
+    content: ""; position: absolute; top: 6px; left: 50%;
+    width: 28px; height: 3px; transform: translateX(-50%);
+    border-radius: 2px; background: var(--bd-strong); pointer-events: none;
+    transition: background .15s;
+}
+#alertPanel .al-tabs:hover::before,
+#alertPanel.al-dragging .al-tabs::before { background: var(--mu); }
+#alertPanel .al-tabs:active { cursor: grabbing; }
+#alertPanel .al-tab {
+    position: relative; height: 34px; padding: 0 2px; border: 0; background: transparent;
+    color: var(--mu); font-size: 0.875rem; font-weight: 600; cursor: pointer;
+    transition: color .15s;
+}
+#alertPanel .al-tab:hover { color: var(--tx); }
+#alertPanel .al-tab.selected { color: #fff; }
+#alertPanel .al-tab::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: var(--acc); transform: scaleX(0); transform-origin: left;
+    transition: transform .2s var(--al-ease);
+}
+#alertPanel .al-tab.selected::after { transform: scaleX(1); }
+
+/* Toolbar ----------------------------------------------------------------- */
+#alertPanel .al-toolbar {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 2px;
+    padding: 8px 10px; border-bottom: 1px solid var(--al-border-soft);
+}
+#alertPanel .al-toolbar-spacer { flex: 1; }
+#alertPanel .al-icon-btn {
+    width: 34px; min-width: 34px; height: 32px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: var(--r-md); background: transparent; color: var(--ico);
+    transition: background .12s, color .12s;
+}
+#alertPanel .al-icon-btn:hover,
+#alertPanel .al-icon-btn.active { background: var(--pn-hover); color: #fff; }
+#alertPanel .al-toolbar > .al-icon-btn:first-child { color: var(--al-line); }
+#alertPanel .al-toolbar > .al-icon-btn:first-child:hover { background: var(--al-line-bg); color: var(--al-line); }
+
+#alertPanel .al-search-wrap {
+    width: 34px; max-width: 34px; height: 32px; flex: 0 0 auto;
+    display: flex; align-items: center; gap: 0; overflow: hidden;
+    border-radius: var(--r-md); color: var(--ico);
+    transition: width .18s var(--al-ease), max-width .18s var(--al-ease), background .12s;
+}
+#alertPanel .al-search-wrap.expanded,
+#alertPanel .al-search-wrap:focus-within {
+    width: 178px; max-width: 178px; background: var(--al-surface-sunken);
+    box-shadow: inset 0 0 0 1px var(--al-border);
+}
+#alertPanel .al-search-wrap .al-icon-btn { flex: 0 0 34px; background: transparent; }
+#alertPanel .al-search {
+    width: 0; flex: 1; min-width: 0; padding: 0 8px 0 0; border: 0; outline: 0;
+    background: transparent; color: var(--tx); font-size: 0.8125rem; opacity: 0;
+    transition: opacity .15s;
+}
+#alertPanel .al-search::placeholder { color: var(--mu); }
+#alertPanel .al-search-wrap.expanded .al-search,
+#alertPanel .al-search-wrap:focus-within .al-search { width: auto; opacity: 1; }
+#alertPanel .al-search-wrap:focus-within .al-search:focus-visible { outline: 0; }
+
+/* Menus ------------------------------------------------------------------- */
+#alertPanel .al-menu-anchor { position: relative; display: flex; align-items: center; }
+#alertPanel .al-sort-menu,
+#alertPanel .al-more-menu {
+    position: absolute; z-index: 5; top: 38px; right: 0;
+    width: 280px; max-width: calc(100vw - 32px); padding: 4px 0;
+    background: var(--pn); border: 1px solid var(--bd-strong);
+    border-radius: var(--r-md); box-shadow: var(--shadow);
+}
+#alertPanel .al-more-menu { width: 180px; }
+#alertPanel .al-sort-option,
+#alertPanel .al-more-menu button {
+    width: 100%; display: flex; align-items: center; gap: 12px;
+    padding: 0 12px; border: 0; border-radius: 0; background: transparent;
+    color: var(--tx); text-align: left; font-size: 0.8125rem;
+}
+#alertPanel .al-sort-option { height: 36px; }
+#alertPanel .al-more-menu button { height: 36px; }
+#alertPanel .al-sort-option:hover,
+#alertPanel .al-more-menu button:hover { background: var(--pn-hover); color: #fff; }
+#alertPanel .al-more-menu button:disabled { opacity: .4; cursor: default; background: transparent; color: var(--tx); }
+#alertPanel .al-sort-option.chosen { background: var(--acc-bg); color: #fff; box-shadow: inset 2px 0 0 var(--acc); }
+/* A rule starts each sort-key group (Symbol, Name, Message, Created, Triggered pairs). */
+#alertPanel .al-sort-option:nth-child(odd):not(:first-child) { border-top: 1px solid var(--al-border-soft); margin-top: 4px; padding-top: 4px; height: 40px; }
+#alertPanel .al-sort-glyph { width: 18px; flex: 0 0 18px; color: var(--mu); font-size: 0.875rem; }
+#alertPanel .al-sort-option.chosen .al-sort-glyph { color: var(--acc-tx); }
+
+/* List area --------------------------------------------------------------- */
+#alertPanel .al-content { position: relative; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--bd-strong) transparent; }
+#alertPanel .al-section-head {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px 8px; background: var(--al-surface);
+    color: var(--mu); font-size: 0.75rem; font-weight: 600;
+}
+#alertPanel .al-count {
+    min-width: 22px; padding: 1px 7px; border-radius: 10px; text-align: center;
+    background: var(--pn-hover); color: var(--tx); font-variant-numeric: tabular-nums;
+}
+#alertPanel .al-list { margin: 0; padding: 0 0 8px; list-style: none; }
+
+/* Alert row: rail | symbol + level + status, message, actions ------------- */
+#alertPanel .al-alert-row {
+    position: relative; display: block; padding: 10px 16px 10px 19px;
+    border-bottom: 1px solid var(--al-border-soft);
+    transition: background .12s;
+}
+#alertPanel .al-alert-row::before {
+    content: ""; position: absolute; left: 0; top: 10px; bottom: 10px;
+    width: var(--al-rail-width); border-radius: 0 2px 2px 0; background: var(--mu);
+}
+#alertPanel .al-alert-row[data-dir="up"]::before { background: var(--up); }
+#alertPanel .al-alert-row[data-dir="down"]::before { background: var(--dn); }
+#alertPanel .al-alert-row[data-dir="signal"]::before { background: var(--al-signal); }
+#alertPanel .al-alert-row[data-dir="drawing"]::before { background: var(--acc); }
+#alertPanel .al-alert-row[data-dir="expired"]::before { background: var(--bd-strong); }
+#alertPanel .al-alert-row[data-state="paused"]::before {
+    background: repeating-linear-gradient(to bottom, var(--mu) 0 3px, transparent 3px 6px);
+}
+#alertPanel .al-alert-row[data-state="paused"] .al-lvl { color: var(--mu); }
+#alertPanel .al-alert-row:hover,
+#alertPanel .al-alert-row:focus-within { background: rgba(255, 255, 255, .025); }
+
+#alertPanel .al-row-main { display: flex; align-items: baseline; gap: 10px; }
+#alertPanel .al-actions { display: flex; align-items: center; gap: 4px; }
+#alertPanel .al-sym {
+    height: auto; padding: 0; border: 0; background: transparent;
+    color: var(--mu); font-size: 0.75rem; font-weight: 600; letter-spacing: .02em;
+    transition: color .12s;
+}
+#alertPanel .al-sym:hover { color: #fff; }
+#alertPanel .al-row-main .al-lvl {
+    flex: 1; min-width: 0; color: #fff; font-size: 1rem; font-weight: 600;
+    font-variant-numeric: tabular-nums; letter-spacing: -.01em; overflow-wrap: anywhere;
+}
+#alertPanel .al-status {
+    display: inline-flex; align-items: center; gap: 5px;
+    color: var(--up); font-size: 0.6875rem; font-weight: 600;
+}
+#alertPanel .al-status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#alertPanel .al-status.paused { color: var(--mu); }
+#alertPanel .al-status.paused::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+#alertPanel .al-status.triggered { color: var(--al-line); }
+#alertPanel .al-fired .al-alert-row[data-state="log"]::before { background: var(--al-line); }
+#alertPanel .al-fired .al-alert-row[data-dir="expired"]::before { background: var(--bd-strong); }
+#alertPanel .al-meta { margin: 3px 0 0; color: var(--mu); font-size: 0.7188rem; line-height: 1.45; }
+
+/* Row actions: tucked away until the row is hovered or focused; always shown on touch screens. */
+#alertPanel .al-actions { max-height: 0; margin-top: 0; overflow: hidden; opacity: 0; transition: max-height .18s var(--al-ease), margin-top .18s var(--al-ease), opacity .15s; }
+#alertPanel .al-alert-row:hover .al-actions,
+#alertPanel .al-alert-row:focus-within .al-actions { max-height: 36px; margin-top: 8px; opacity: 1; }
+@media (hover: none) {
+    #alertPanel .al-actions { max-height: 36px; margin-top: 8px; opacity: 1; }
+}
+#alertPanel .al-actions button {
+    height: 26px; padding: 0 10px; border: 1px solid var(--al-border); border-radius: var(--r-sm);
+    background: transparent; color: var(--tx); font-size: 0.75rem;
+    transition: background .12s, border-color .12s, color .12s;
+}
+#alertPanel .al-actions button:hover:not(:disabled) { background: var(--pn-hover); border-color: var(--bd-strong); color: #fff; }
+#alertPanel .al-actions button:disabled { opacity: .4; cursor: default; }
+#alertPanel .al-actions .al-del { margin-left: auto; color: var(--dn); border-color: transparent; }
+#alertPanel .al-actions .al-del:hover:not(:disabled) { background: var(--al-danger-bg); border-color: transparent; color: #ff6b78; }
+
+/* Empty state ------------------------------------------------------------- */
+#alertPanel .al-empty-state {
+    position: absolute; left: 24px; right: 24px; top: 46%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+#alertPanel .al-empty-state::before {
+    /* A dashed amber line, the same mark an alert leaves on the chart. */
+    content: ""; width: 56px; height: 0; margin-bottom: 18px;
+    border-top: 2px dashed var(--al-line); opacity: .8;
+}
+#alertPanel .al-empty-title { color: #fff; font-size: 0.9375rem; font-weight: 600; }
+#alertPanel .al-empty-state p { margin: 6px 0 20px; color: var(--mu); font-size: 0.8125rem; line-height: 1.5; }
+#alertPanel button.al-empty-create {
+    height: 34px; padding: 0 16px; border: 0; border-radius: var(--r-md);
+    background: var(--acc); color: #fff; font-size: 0.8125rem; font-weight: 600;
+    transition: background .12s;
+}
+#alertPanel button.al-empty-create:hover { background: #1e53e5; }
+
+/* Row title, log text, menu checks ---------------------------------------- */
+#alertPanel .al-title { margin-top: 2px; color: var(--tx); font-size: 0.7813rem; font-weight: 600; }
+#alertPanel .al-log-text { font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; overflow-wrap: anywhere; }
+#alertPanel .al-menu-check {
+    width: 100%; height: 36px; display: flex; align-items: center; padding: 0 12px 0 30px; position: relative;
+    border: 0; background: transparent; color: var(--tx); font-size: 0.8125rem; text-align: left;
+}
+#alertPanel .al-menu-check:hover { background: var(--pn-hover); color: #fff; }
+#alertPanel .al-filter-menu button.al-menu-check { display: flex; align-items: center; gap: 8px; padding-inline: 10px; }
+#alertPanel .al-menu-check::before { content: ''; flex: 0 0 1em; color: var(--acc-tx); }
+#alertPanel .al-menu-check.chosen::before { content: "\2713"; }
+#alertPanel .al-menu-separated { border-top: 1px solid var(--al-border-soft); margin-top: 4px; padding-top: 4px; height: 40px; }
+#alertPanel .al-more-menu { width: 200px; }
+#alertPanel .al-filter-menu { width: 190px; }
+
+/* Create / edit dialog: tabs, expiry, message, notifications -------------- */
+.al-dialog-tabs { display: flex; gap: 20px; padding: 0 20px; border-bottom: 1px solid var(--al-border); }
+.al-dialog-tab {
+    position: relative; padding: 10px 0; border: 0; background: none; color: var(--mu);
+    font-size: 0.8125rem; font-weight: 600; cursor: pointer; transition: color .15s;
+}
+.al-dialog-tab:hover { color: var(--tx); }
+.al-dialog-tab.on { color: #fff; }
+.al-dialog-tab::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--al-line);
+    transform: scaleX(0); transform-origin: left; transition: transform .2s var(--al-ease);
+}
+.al-dialog-tab.on::after { transform: scaleX(1); }
+.al-create-body textarea {
+    width: 100%; min-height: 74px; padding: 9px 10px; resize: vertical; box-sizing: border-box;
+    border: 1px solid var(--bd-strong); border-radius: var(--r-md); background: var(--al-surface-sunken);
+    color: var(--tx); font: inherit; line-height: 1.45; outline: none;
+}
+.al-create-body textarea:focus { border-color: var(--acc-tx); box-shadow: 0 0 0 3px var(--acc-bg); }
+.al-placeholder-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.al-chip {
+    height: 24px; padding: 0 8px; border: 1px solid var(--bd-strong); border-radius: 12px; background: transparent;
+    color: var(--tx); font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; cursor: pointer; transition: background .12s, border-color .12s;
+}
+.al-chip:hover { background: var(--pn-hover); border-color: var(--mu); }
+.al-preview-label { margin-top: 4px; color: var(--mu); font-size: 0.75rem; font-weight: 600; }
+.al-message-preview {
+    min-height: 36px; padding: 9px 10px; border-radius: var(--r-md); background: var(--al-surface-sunken);
+    border-left: 3px solid var(--al-line); color: var(--tx); font-size: 0.8125rem; overflow-wrap: anywhere;
+}
+.al-channel-row {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; row-gap: 8px;
+    padding: 10px 0; border-bottom: 1px solid var(--al-border-soft); cursor: pointer;
+}
+.al-channel-row:last-of-type { border-bottom: 0; }
+.al-channel-row input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--acc-tx); }
+.al-channel-text { display: flex; flex-direction: column; min-width: 0; }
+.al-channel-name { color: var(--tx); font-size: 0.8125rem; }
+.al-channel-hint { color: var(--mu); font-size: 0.75rem; line-height: 1.4; }
+.al-sound-tools { grid-column: 2; display: flex; align-items: center; gap: 8px; }
+.al-sound-tools select {
+    flex: 1; height: 32px; padding: 0 8px; border: 1px solid var(--bd-strong); border-radius: var(--r-md);
+    background: var(--al-surface-sunken); color: var(--tx); font: inherit; outline: none;
+}
+.al-sound-preview {
+    height: 32px; padding: 0 12px; border: 1px solid var(--bd-strong); border-radius: var(--r-md);
+    background: transparent; color: var(--tx); font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.al-sound-preview:hover { background: var(--pn-hover); }
+.al-create-hint { min-height: 17px; padding-top: 4px; color: var(--dn); font-size: 0.75rem; }
+
+/* Popup: a card that stays until it is dismissed -------------------------- */
+#alertPopups {
+    position: fixed; z-index: 75; top: calc(var(--safe-top) + 64px); left: 50%; transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 16px)); pointer-events: none;
+}
+#alertPopups:empty { display: none; }
+.al-popup {
+    pointer-events: auto; position: relative; padding: 14px 16px 12px 19px; overflow: hidden;
+    background: var(--al-surface); color: var(--tx); border: 1px solid var(--bd-strong); border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .6); font: 13px/1.45 var(--font); animation: al-toast-in .2s var(--al-ease);
+}
+.al-popup::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--al-rail-width); background: var(--al-line); }
+.al-popup-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.al-popup-head strong { color: #fff; font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
+.al-popup-time { flex: none; color: var(--mu); font-size: 0.7188rem; font-variant-numeric: tabular-nums; }
+.al-popup-text { margin: 6px 0 12px; color: var(--tx); overflow-wrap: anywhere; }
+.al-popup-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.al-popup-actions button {
+    height: 32px; padding: 0 14px; border: 1px solid var(--bd-strong); border-radius: var(--r-md);
+    background: transparent; color: var(--tx); font-size: 0.75rem; font-weight: 600; cursor: pointer;
+}
+.al-popup-actions button:hover { background: var(--pn-hover); }
+.al-popup-actions .al-popup-open { border-color: var(--acc-tx); background: var(--acc); color: #fff; }
+.al-popup-actions .al-popup-open:hover { background: #1e53e5; }
+.al-popup button:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+/* Create-alert dialog ----------------------------------------------------- */
+.al-create-backdrop {
+    position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center;
+    padding: 18px; background: rgba(8, 10, 16, .6); color: var(--tx); font: 13px/1.4 var(--font);
+}
+.al-create-dialog {
+    width: min(500px, calc(100vw - 24px)); max-height: min(88dvh, 760px); overflow: auto;
+    background: var(--al-surface); border: 1px solid var(--bd-strong); border-radius: 12px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .65);
+    animation: al-dialog-in .16s var(--al-ease);
+}
+.al-create-head {
+    position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px;
+    padding: 16px 20px; background: var(--al-surface); border-bottom: 1px solid var(--al-border);
+}
+.al-create-head strong { color: #fff; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.01em; }
+.al-create-coin {
+    padding: 2px 8px; border-radius: var(--r-sm); background: var(--al-line-bg); color: var(--al-line);
+    font-size: 0.8125rem; font-weight: 700; letter-spacing: .02em;
+}
+.al-create-head .al-icon-btn {
+    margin-left: auto; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--r-md);
+    display: inline-flex; align-items: center; justify-content: center;
+    background: transparent; color: var(--ico); cursor: pointer;
+}
+.al-create-head .al-icon-btn:hover { background: var(--pn-hover); color: #fff; }
+.al-create-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 14px; }
+.al-create-field { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 36px; }
+.al-create-field[hidden] { display: none; }
+.al-create-field > label { color: var(--mu); font-size: 0.8125rem; }
+.al-create-field select,
+.al-create-field input:not([type=checkbox]) {
+    width: 100%; height: 36px; min-width: 0; padding: 0 10px;
+    border: 1px solid var(--bd-strong); border-radius: var(--r-md);
+    background: var(--al-surface-sunken); color: var(--tx); font: inherit; outline: none;
+    transition: border-color .12s, box-shadow .12s;
+}
+.al-create-field select:hover,
+.al-create-field input:not([type=checkbox]):hover { border-color: var(--mu); }
+.al-create-field select:focus,
+.al-create-field input:focus { border-color: var(--acc-tx); box-shadow: 0 0 0 3px var(--acc-bg); }
+.al-create-error { padding: 0 20px 4px; color: var(--dn); font-size: 0.75rem; }
+.al-create-error:empty { display: none; }
+.al-create-footer {
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 14px 20px; border-top: 1px solid var(--al-border);
+}
+.al-create-footer button {
+    height: 36px; padding: 0 18px; border-radius: var(--r-md); font-size: 0.8125rem; font-weight: 600; cursor: pointer;
+    transition: background .12s;
+}
+.al-create-cancel { border: 1px solid var(--bd-strong); background: transparent; color: var(--tx); }
+.al-create-cancel:hover { background: var(--pn-hover); }
+.al-create-submit { border: 0; background: var(--acc); color: #fff; }
+.al-create-submit:hover { background: #1e53e5; }
+.al-create-backdrop button:focus-visible,
+.al-create-backdrop input:focus-visible,
+.al-create-backdrop select:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+/* The dialog container takes focus only as a last resort (so Escape works); its controls carry the visible focus rings */
+.al-create-dialog:focus { outline: 0; }
+
+/* Toasts ------------------------------------------------------------------ */
+#alertToasts {
+    position: fixed; z-index: 70; left: 50%; bottom: calc(var(--safe-bottom) + 20px); transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    width: min(300px, calc(100vw - 16px)); pointer-events: none;
+}
+.al-toast {
+    pointer-events: auto; position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    width: 100%; padding: 10px 10px 10px 16px; overflow: hidden;
+    background: var(--al-surface); color: var(--tx);
+    border: 1px solid var(--bd-strong); border-radius: var(--r-lg);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .55); font: 12px/1.4 var(--font);
+    animation: al-toast-in .2s var(--al-ease);
+}
+.al-toast::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--al-rail-width); background: var(--al-line); }
+.al-toast-up::before { background: var(--up); }
+.al-toast-down::before { background: var(--dn); }
+.al-toast[role=button] { cursor: pointer; }
+.al-toast[role=button]:hover { border-color: var(--mu); }
+.al-toast[role=button]:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.al-toast-body { min-width: 0; }
+.al-toast-top { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.al-toast-top b { color: var(--mu); font-size: 0.75rem; font-weight: 600; }
+.al-toast-hit { color: #fff; font-size: 1rem; font-weight: 600; }
+.al-toast-sub { margin-top: 2px; color: var(--mu); font-size: 0.7188rem; font-variant-numeric: tabular-nums; }
+.al-toast-x {
+    height: 24px; min-width: 24px; padding: 0; border: 0; border-radius: var(--r-sm);
+    background: none; color: var(--ico); cursor: pointer; align-self: flex-start;
+}
+.al-toast-x:hover { background: var(--pn-hover); color: #fff; }
+.al-toast-x:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+/* Motion ------------------------------------------------------------------ */
+@keyframes al-toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes al-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .al-toast, .al-create-dialog, 
+    #alertPanel .al-search-wrap, #alertPanel .al-search, #alertPanel .al-tab::after,
+    #alertPanel .al-actions, #alertPanel .al-tabs::before { transition: none; }
+}
+
+/* Small screens: the panel becomes a bottom sheet ------------------------- */
+@media (max-width: 700px) {
+    #alertPanel:not(.al-moved) {
+        top: auto; bottom: calc(var(--safe-bottom) + 68px); left: 8px; right: 8px;
+        width: auto; height: min(64dvh, 620px); max-height: 64dvh;
+    }
+}
+@media (max-width: 520px) {
+    .al-create-backdrop { padding: 8px; }
+    .al-create-dialog { width: 100%; max-height: 90dvh; }
+    .al-create-head, .al-create-footer { padding-left: 14px; padding-right: 14px; }
+    .al-create-body { padding: 14px; }
+    .al-create-field { grid-template-columns: 1fr; gap: 6px; }
+}
+
+/* ==========================================================================
+   V5 UX refresh — denser TradingView-inspired hierarchy, persistent actions,
+   quick filters, multi-select, undo and a resizable manager.
+   ========================================================================== */
+#alertPanel {
+    width: min(430px, calc(100vw - 24px));
+    min-width: 320px;
+    min-height: 300px;
+    resize: both;
+    overflow: hidden;
+    border-radius: 14px;
+    border-color: rgba(120, 132, 158, .34);
+    box-shadow: 0 22px 64px rgba(0,0,0,.58), 0 2px 8px rgba(0,0,0,.3);
+}
+#alertPanel .al-tabs { padding: 15px 18px 0; gap: 24px; }
+#alertPanel .al-toolbar { padding: 10px 12px; gap: 5px; flex-wrap: wrap; }
+#alertPanel .al-create-quick {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; padding: 0 13px; border: 1px solid var(--acc); border-radius: 7px;
+    background: var(--acc); color: #fff; font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(41,98,255,.2);
+}
+#alertPanel .al-create-quick:hover { background: #1e53e5; }
+#alertPanel .al-search-wrap.expanded, #alertPanel .al-search-wrap:focus-within { width: 140px; max-width: 140px; }
+#alertPanel .al-quick-filters { display:flex; gap:7px; padding: 10px 14px 3px; overflow-x:auto; scrollbar-width:none; }
+#alertPanel .al-quick-filters::-webkit-scrollbar { display:none; }
+#alertPanel .al-filter-chip {
+    flex:none; height:28px; padding:0 10px; border:1px solid var(--al-border); border-radius:16px;
+    background:transparent; color:var(--mu); font-size: 0.7188rem; font-weight:600; cursor:pointer;
+}
+#alertPanel .al-filter-chip:hover { border-color:var(--bd-strong); color:var(--tx); }
+#alertPanel .al-filter-chip.on { border-color:rgba(41,98,255,.7); background:rgba(41,98,255,.14); color:#dce6ff; }
+#alertPanel .al-alert-row { padding: 12px 14px 11px 16px; }
+#alertPanel .al-alert-row::before { top:12px; bottom:12px; width:3px; border-radius:0 3px 3px 0; }
+#alertPanel .al-row-main { align-items:center; gap:8px; min-width:0; }
+#alertPanel .al-row-select { appearance:auto; flex:none; width:14px; height:14px; margin:0 2px 0 0; accent-color:var(--acc-tx); cursor:pointer; }
+#alertPanel .al-sym { flex:none; color:#dce3f2; font-size: 0.7188rem; }
+#alertPanel .al-row-main .al-lvl { font-size: 0.8125rem; font-weight:700; color:#fff; }
+#alertPanel .al-kind { flex:none; padding:2px 6px; border:1px solid var(--al-border); border-radius:4px; color:var(--mu); font-size: 0.6875rem; text-transform:uppercase; letter-spacing:.045em; }
+#alertPanel .al-status { flex:none; font-size: 0.6875rem; }
+#alertPanel .al-title { margin:5px 0 0 24px; color:var(--tx); font-size: 0.75rem; }
+#alertPanel .al-meta { margin:5px 0 0 24px; font-size: 0.6875rem; color:#8992a5; }
+#alertPanel .al-actions {
+    max-height:none; margin:9px 0 0 24px; overflow:visible; opacity:1;
+    display:flex; flex-wrap:wrap; gap:5px;
+}
+#alertPanel .al-actions button {
+    height:27px; padding:0 9px; border:1px solid var(--al-border); border-radius:5px;
+    background:rgba(255,255,255,.025); color:#c4cada; font-size: 0.6875rem; font-weight:600;
+}
+#alertPanel .al-actions button:hover:not(:disabled) { background:var(--pn-hover); border-color:var(--bd-strong); color:#fff; }
+#alertPanel .al-actions .al-del { margin-left:auto; }
+#alertPanel .al-selection-count { color:var(--acc-tx); font-size: 0.6875rem; font-weight:700; white-space:nowrap; }
+#alertPanel .al-bulk-delete, #alertPanel .al-clear-selection { height:29px; padding:0 8px; border:1px solid var(--al-border); border-radius:5px; background:transparent; color:var(--tx); font-size: 0.6875rem; white-space:nowrap; }
+#alertPanel .al-bulk-delete { border-color:rgba(242,54,69,.45); color:#ff858e; }
+#alertPanel .al-bulk-delete:hover { background:var(--al-danger-bg); }
+#alertPanel .al-section-head { padding:10px 15px 7px; font-size: 0.6875rem; text-transform:uppercase; letter-spacing:.06em; }
+.al-undo-toast { gap:12px; width:auto; min-width:min(300px,calc(100vw - 20px)); border-color:rgba(41,98,255,.45); }
+.al-undo-action { height:28px; padding:0 10px; border:1px solid rgba(41,98,255,.55); border-radius:5px; background:rgba(41,98,255,.16); color:#dce6ff; font-size: 0.6875rem; font-weight:700; cursor:pointer; }
+.al-undo-action:hover { background:rgba(41,98,255,.28); }
+.al-undo-toast .al-toast-x { flex:none; }
+.al-create-dialog { width:min(560px,calc(100vw - 24px)); border-radius:15px; }
+.al-create-head { padding:17px 22px; }
+.al-create-body { gap:14px; padding:20px 22px 18px; }
+.al-create-field { grid-template-columns:126px minmax(0,1fr); gap:16px; min-height:40px; }
+.al-create-field > label { font-size: 0.75rem; font-weight:600; }
+.al-create-field select, .al-create-field input:not([type=checkbox]) { height:39px; border-radius:7px; }
+.al-create-footer { padding:14px 22px; }
+.al-create-footer button { height:38px; border-radius:7px; }
+.al-dialog-tabs { gap:24px; padding:0 22px; }
+.al-dialog-tab { height:42px; font-size: 0.8125rem; }
+.al-create-field:has(select) select { cursor:pointer; }
+.al-create-field:has(input[inputmode=decimal]) input { font-size: 0.9375rem; font-weight:700; font-variant-numeric:tabular-nums; }
+
+@media (max-width:700px) {
+    #alertPanel { min-width:0; resize:none; }
+    #alertPanel:not(.al-moved) { height:min(72dvh,680px); max-height:72dvh; }
+    #alertPanel .al-toolbar { gap:3px; }
+    #alertPanel .al-create-quick { height:36px; padding:0 10px; }
+    #alertPanel .al-actions { margin-top:8px; }
+}
+@media (max-width:520px) {
+    .al-create-backdrop { align-items:flex-end; padding:0; }
+    .al-create-dialog { width:100%; max-height:92dvh; border-radius:16px 16px 0 0; }
+    .al-create-field { grid-template-columns:1fr; gap:6px; }
+    .al-create-body { padding:15px 16px 18px; }
+    .al-create-field select, .al-create-field input:not([type=checkbox]) { height:43px; font-size: 1rem; }
+}
+
+/* Type picker and live condition summary in the unified create/edit dialog. */
+.al-type-picker { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.al-type-picker[hidden], .al-live-summary[hidden] { display:none; }
+.al-type-choice { display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; min-height:46px; padding:9px 10px; border:1px solid var(--al-border); border-radius:8px; background:var(--al-surface-sunken); color:var(--tx); text-align:left; cursor:pointer; }
+.al-type-choice:hover { border-color:var(--bd-strong); background:var(--pn-hover); }
+.al-type-choice.selected { border-color:var(--acc-tx); background:rgba(41,98,255,.12); box-shadow:inset 0 0 0 1px rgba(41,98,255,.18); }
+.al-type-glyph { flex:none; color:var(--acc-tx); font-size: 1.25rem; line-height:1.1; }
+.al-type-copy { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.al-type-copy b { color:#fff; font-size: 0.7188rem; }
+.al-live-summary { display:flex; flex-direction:column; gap:5px; margin-top:2px; padding:11px 12px; border:1px solid rgba(41,98,255,.28); border-radius:8px; background:rgba(41,98,255,.08); }
+.al-live-summary-label { color:#8eaefb; font-size: 0.6875rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase; }
+.al-live-summary-text { color:#e5ebfa; font-size: 0.75rem; line-height:1.45; }
+@media (max-width:520px) { .al-type-picker { grid-template-columns:1fr; } .al-type-choice { min-height:44px; } }
+#alertPanel .al-inline-price { width:104px; min-width:0; height:27px; padding:0 7px; border:1px solid var(--acc); border-radius:5px; background:var(--al-surface-sunken); color:#fff; font-size: 0.75rem; font-weight:700; font-variant-numeric:tabular-nums; }
+#alertPanel .al-mark-read {
+    min-height: 34px; padding: 0 12px; border: 1px solid #46566f; border-radius: 7px;
+    background: linear-gradient(#263348, #1c2738); color: #edf3ff;
+    box-shadow: inset 0 1px rgba(255,255,255,.05); font: 600 .75rem/1.3 var(--font);
+    white-space: nowrap; cursor: pointer;
+}
+@media (hover: hover) {
+    #alertPanel .al-mark-read:hover { background: #30415a; border-color: #7085a5; }
+}
+#alertPanel .al-mark-read:active { background: #182131; }
+#alertPanel .al-mark-read:focus-visible { outline: 2px solid #a7c8ff; outline-offset: 2px; }
+#alertPanel .al-clear-log {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--al-border);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--dn);
+    font-size: 0.75rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+#alertPanel .al-clear-log:hover:not(:disabled) { border-color: var(--dn); background: var(--al-danger-bg); }
+#alertPanel .al-clear-log:disabled { opacity: .45; cursor: default; }
+.dr-fbb.dr-alert-action { color: var(--mu); }
+.dr-fbb.dr-alert-action:hover { background: var(--pn-hover); }
+.dr-fbb.dr-alert-action.is-active { background: rgba(240,185,11,.2); color: #ffd65a; }
+
+/* Compact alert history: fit more events without sacrificing legibility. */
+#alertPanel .al-fired .al-alert-row { padding: 5px 7px; min-height: 0; gap: 3px; }
+#alertPanel .al-fired .al-row-main,
+#alertPanel .al-fired .al-row-main * { font-size: 0.6875rem; line-height: 1.25; }
+#alertPanel .al-fired .al-meta,
+#alertPanel .al-fired .al-actions button { font-size: 0.6875rem; line-height: 1.2; }
+#alertPanel .al-fired .al-actions { gap: 4px; }
+
+
+/* V7 — hover-only delete icon for active chart price alerts: one button centred on the line (left/top are set by alert-chart-lines.js). */
+.al-chart-line-hover-tools {
+    position:absolute; z-index:35; display:none; transform:translate(-50%,-50%);
+    border:1px solid rgba(240,185,11,.34); border-radius:6px; background:rgba(20,24,34,.94);
+    box-shadow:0 3px 10px rgba(0,0,0,.28); pointer-events:none;
+}
+.al-chart-line-hover-tools.visible { display:flex; }
+.al-chart-line-delete {
+    display:inline-flex; align-items:center; justify-content:center; width:24px; height:22px;
+    padding:0; border:0; border-radius:5px; background:transparent; color:#aeb6c7;
+    cursor:pointer; pointer-events:auto; transition:background .12s,color .12s;
+}
+.al-chart-line-hover-tools.touch button { display: inline-flex; width: 44px; height: 40px; }
+.al-chart-line-delete:hover { background:rgba(242,54,69,.16); color:#ff7b85; }
+.al-chart-line-delete:focus-visible { outline:1px solid var(--dn); outline-offset:1px; }
+
+/* Compact desktop create-alert layout: preserve the existing field order and hierarchy. */
+@media (min-width:521px) {
+    .al-create-dialog { max-height:calc(100dvh - 24px); overflow-y:auto; }
+    .al-create-head { padding:13px 19px; }
+    .al-create-head strong { font-size: 0.9688rem; }
+    .al-create-coin { font-size: 0.7188rem; }
+    .al-dialog-tabs { gap:20px; padding:0 19px; }
+    .al-dialog-tab { height:37px; font-size: 0.7313rem; }
+    .al-create-body { gap:9px; padding:13px 19px 11px; }
+    .al-create-field { grid-template-columns:116px minmax(0,1fr); gap:12px; min-height:33px; }
+    .al-create-field > label { font-size: 0.675rem; }
+    .al-create-field select, .al-create-field input:not([type=checkbox]) { height:34px; font-size: 0.7313rem; }
+    .al-create-field:has(input[inputmode=decimal]) input { font-size: 0.8438rem; }
+    .al-create-footer { padding:10px 19px; }
+    .al-create-footer button { height:33px; font-size: 0.7313rem; }
+    .al-type-picker { gap:6px; }
+    .al-type-choice { min-height:40px; padding:7px 8px; }
+    .al-type-glyph { font-size: 1.0625rem; }
+    .al-type-copy { gap:2px; }
+    .al-type-copy b { font-size: 0.675rem; }
+    .al-live-summary { gap:3px; padding:8px 10px; }
+    .al-live-summary-text { font-size: 0.675rem; }
+}
+
+/* Options of the chosen indicator condition (a level, a distance...) */
+.al-indicator-params { display:flex; flex-direction:column; gap:8px; }
+.al-indicator-param { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size: 0.8125rem; }
+.al-indicator-param input { width:110px; }
+
+/* A bell at the left end of every chart line that carries an active alert (drawn by alert-chart-lines.js).
+   Price-alert bells never intercept the pointer; a drawing's bell (.is-actionable) is a button that removes its alert. */
+.al-chart-bell {
+    position:absolute; left:0; top:0; z-index:34; width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center;
+    border-radius:50%; background:rgba(20,24,34,.92); border:1px solid rgba(240,185,11,.55); color:#f0b90b; pointer-events:none;
+}
+.al-chart-bell.is-actionable { pointer-events:auto; cursor:pointer; }
+.al-chart-bell.is-actionable:hover { background:rgba(242,54,69,.18); border-color:rgba(242,54,69,.7); color:#ff7b85; }
+.al-chart-bell.is-actionable:focus-visible { outline:1px solid var(--acc); outline-offset:1px; }
+@media (prefers-reduced-motion: no-preference) { .al-chart-bell { transition:opacity .12s; } }

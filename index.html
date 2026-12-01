@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-gKyaKc6MXDa7VqG6Aen33uPrEQMdWpZbmRjaqlbvR3s=' 'sha256-bcr9GQYCxHOt4LIb+yipTIz7j1PhrSspVjIFAIinz2E=' https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js https://cdnjs.cloudflare.com/ajax/libs/lightweight-charts/5.3.0/lightweight-charts.standalone.production.js https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; worker-src 'none'; manifest-src 'self'; media-src 'none'; img-src 'self' data:; connect-src 'self' https://api.coingecko.com https://fapi.binance.com wss://fstream.binance.com; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Binance Futures Chart</title>
+<meta name="description" content="Real-time Binance USDT-M Futures chart with indicators, drawing tools, bar replay and a watchlist.">
+<meta name="theme-color" content="#131722">
+<link rel="icon" href="assets/images/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/images/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/images/favicon-192.png">
+<link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
+<link rel="preconnect" href="https://fapi.binance.com" crossorigin>
+<link rel="preconnect" href="https://fstream.binance.com" crossorigin>
+<!-- Starts the two coin-list downloads now, while the scripts below are still downloading and parsing (see the file for details) -->
+<script src="assets/js/early-fetch.js"></script>
+<style>
+/* Loading skeleton (#skel): drawn from this file alone, so something sensible shows even if dist/style.css is slow or missing. Removed by the app once the first candles (or an error) are shown. */
+html,body{margin:0;background:#131722}
+#skel{position:fixed;inset:0;z-index:40;display:flex;background:#131722;pointer-events:none}
+#skel .sk-main{flex:1;min-width:0;display:flex;flex-direction:column}
+#skel .sk-bar{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid #2a2e39}
+#skel .sk-chart{flex:1;margin:12px;border-radius:4px}
+#skel .sk-side{width:clamp(300px,25vw,70vw);flex:none;border-left:1px solid #2a2e39;padding:10px 12px;box-sizing:border-box}
+#skel .sk-pill{height:16px;width:34px;border-radius:4px}
+#skel .sk-row{height:14px;margin:14px 0;border-radius:4px}
+#skel .sk-pill,#skel .sk-chart,#skel .sk-row{background:#1e222d;animation:sk-pulse 1.4s ease-in-out infinite}
+@keyframes sk-pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){#skel .sk-pill,#skel .sk-chart,#skel .sk-row{animation:none}}
+@media (max-width:820px){#skel .sk-side{display:none}}
+</style>
+<link rel="stylesheet" href="dist/min/style.css">
+<!-- The loader at the end of <body> inserts these scripts one by one (to keep their order), so the browser is told to download them all in parallel now -->
+<link rel="preload" as="script" href="assets/vendor/lightweight-charts.standalone.production.js">
+<link rel="preload" as="script" href="dist/min/app.js">
+<link rel="preload" as="script" href="dist/min/indicators.js">
+<link rel="preload" as="script" href="dist/min/drawings.js">
+<!-- This pane bootstrap is CSP-hashed; update the matching sha256 entry if its script body changes. -->
+<script>
+// Multi-chart: charts 2-4 are this page inside an iframe (?pane=N): own coin, shared timeframe, no 24h download of their own
+var PN=+((/[?&]pane=([1-3])(?:&|$)/.exec(location.search)||[])[1]||0);
+if(PN){
+  document.documentElement.className+=' pane';
+  // A pane is often narrower than 820px: the phone layout must not kick in. Drop the max-width rules, keep the desktop ones.
+  try{
+    var ss=document.styleSheets;
+    for(var i=0;i<ss.length;i++){
+      var rl=ss[i].cssRules;
+      for(var j=rl.length-1;j>=0;j--){
+        var r=rl[j];
+        if(r.type!==4)continue;
+        var mt=r.media.mediaText;
+        if(/max-(width|height)|pointer:\s*coarse|orientation/.test(mt))ss[i].deleteRule(j);
+        else if(/min-width:\s*821px/.test(mt))r.media.mediaText='all';
+      }
+    }
+  }catch(e){}
+}
+</script>
+</head>
+<body>
+<div id="skel" aria-hidden="true"><div class="sk-main"><div class="sk-bar"><div class="sk-pill"></div><div class="sk-pill"></div><div class="sk-pill"></div><div class="sk-pill"></div><div class="sk-pill"></div><div class="sk-pill"></div><div class="sk-pill"></div></div><div class="sk-chart"></div></div><div class="sk-side"><div class="sk-row" style="width:90%"></div><div class="sk-row" style="width:75%"></div><div class="sk-row" style="width:85%"></div><div class="sk-row" style="width:60%"></div><div class="sk-row" style="width:80%"></div><div class="sk-row" style="width:70%"></div><div class="sk-row" style="width:88%"></div><div class="sk-row" style="width:65%"></div><div class="sk-row" style="width:78%"></div><div class="sk-row" style="width:72%"></div></div></div>
+<!-- Left: chart area | Right: watchlist (resizable, can be moved to the other side) -->
+<!-- Main workspace: chart tools and chart viewport stay mounted while mobile navigation switches visibility. -->
+<div id="main">
+  <div id="bar" role="group" aria-label="Chart tools">
+    <button id="drawingToggle" type="button" aria-pressed="false" title="Toggle drawing tools" aria-label="Drawing tools"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 1-5L16 4a2 2 0 0 1 4 4L9 19zM14 6l4 4"/></svg></button>
+    <div id="tfs" role="group" aria-label="Chart timeframe"></div>
+    <button id="btnTf" type="button" title="Timeframe" aria-label="Timeframe" aria-haspopup="true" aria-expanded="false"></button>
+    <button id="btnType" type="button" title="Chart type" aria-label="Chart type" aria-haspopup="true" aria-controls="typemenu" aria-expanded="false"></button><button id="btnInd" type="button" title="Indicators" aria-label="Indicators" aria-haspopup="true" aria-controls="imenu" aria-expanded="false"><span>Indicators</span></button><button id="btnAlert" class="hd-btn" type="button" title="Price alerts" aria-label="Price alerts" aria-haspopup="dialog" aria-controls="alertPanel" aria-expanded="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 3a4.5 4.5 0 0 0-4.5 4.5c0 3-1.5 4.2-1.5 5h12c0-.8-1.5-2-1.5-5A4.5 4.5 0 0 0 10 3zM8.2 15.5a1.9 1.9 0 0 0 3.6 0" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button><button id="btnReplay" type="button" title="Bar Replay" aria-label="Bar Replay" aria-pressed="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M9.5 4.5 3.5 10l6 5.5zM16.5 4.5 10.5 10l6 5.5z" fill="currentColor"/></svg><span>Replay</span></button><button id="btnMulti" type="button" title="Multi-chart" aria-label="Multi-chart layout" aria-haspopup="true" aria-controls="mcmenu" aria-expanded="false"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.6" y="2.6" width="6.4" height="6.4" rx="1.4"/><rect x="11" y="2.6" width="6.4" height="6.4" rx="1.4"/><rect x="2.6" y="11" width="6.4" height="6.4" rx="1.4"/><rect x="11" y="11" width="6.4" height="6.4" rx="1.4"/><path d="M12 13.5h3.4M13.7 11.8v3.4" stroke-linecap="round"/></svg></button>
+  <button id="btnWatch" class="hd-btn" type="button" title="Hide watchlist" aria-label="Hide watchlist" aria-pressed="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3.5v13" stroke="currentColor" stroke-width="1.6"/><path d="M14 7h2M14 10h2M14 13h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+  </div>
+  <div id="cw"><div id="chart"></div><div id="scaleWarning" role="status" aria-live="polite" hidden></div><button id="jumpNow" type="button" disabled title="Reset chart (Alt+R)" aria-label="Reset chart (Alt+R)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 4 6 6-6 6m7-12 6 6-6 6"/></svg></button><div id="rpDim" hidden></div><div id="rpCut" hidden><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="5" cy="14.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="14.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.4 12.7 14 3M13.6 12.7 6 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg></div><div id="rpBar" role="toolbar" aria-label="Bar Replay" hidden><span id="rpGrip" title="Drag to move"><svg viewBox="0 0 8 16" width="8" height="16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h2v2H5zM1 7h2v2H1zM5 7h2v2H5zM1 12h2v2H1zM5 12h2v2H5z" fill="currentColor"/></svg></span><button id="rpSel" type="button" title="Select starting point" aria-haspopup="true"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="5" cy="14.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="14.5" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.4 12.7 14 3M13.6 12.7 6 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg><span>Select bar</span><svg viewBox="0 0 16 16" width="9" height="9" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><i class="rp-sep"></i><button id="rpPlay" type="button" title="Play (Shift+↓)" aria-label="Play"></button><button id="rpStep" type="button" title="Forward one bar (Shift+→)" aria-label="Forward one bar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 4.2v11.6L13 10zM14.2 4h2.3v12h-2.3z"/></svg></button><select id="rpSpeed" aria-label="Replay speed" title="Replay speed (updates per second)"></select><i class="rp-sep"></i><button id="rpExit" type="button" title="End replay and return to live chart" aria-label="End replay and return to live chart">End replay</button></div><div id="rpToast" role="status" aria-live="polite" hidden></div><div id="tl"><span id="ttl">…</span><span id="hv" hidden></span></div><div id="osep"></div><div id="olb"></div><div id="cd"><span id="cdPrice"></span><span id="cdTime"></span></div><div id="lg"></div><div id="iset" hidden></div><div id="ld">Loading history…</div></div>
+  <div id="rpDate" role="dialog" aria-label="Select date" hidden>
+    <div class="rp-dh"><b>Select date</b><button id="rpDateX" type="button" title="Close" aria-label="Close">✕</button></div>
+    <label>Date <input id="rpD" type="date"></label>
+    <label>Time <input id="rpT" type="time" value="00:00"></label>
+    <p>Chart time zone: <span id="replay-tz-label"></span></p>
+    <button id="rpDateGo" type="button">Select</button>
+  </div>
+  <div id="tfmenu" role="menu" hidden></div>
+  <div id="imenu" hidden></div>
+  <div id="typemenu" role="menu" aria-label="Chart type" hidden></div>
+  <div id="mcmenu" role="menu" aria-label="Multi-chart layout" hidden></div>
+  <div id="pop" role="dialog" aria-label="Settings" hidden></div>
+</div>
+<div id="side">
+  <div id="rs" tabindex="0" role="separator" aria-orientation="vertical" aria-controls="side" aria-label="Watchlist width" aria-valuenow="300" title="Resize watchlist: drag or use Left and Right arrows"></div>
+  <div id="hd"><div id="flt"><button data-f="" class="on">All</button><button data-f="g" class="g" title="Green flags"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 2h2v2h11l-2.5 5 2.5 5H8v8H6z"/></svg></button><button data-f="r" class="r" title="Red flags"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 2h2v2h11l-2.5 5 2.5 5H8v8H6z"/></svg></button></div><input id="q" placeholder="Search" autocomplete="off"></div>
+  <div id="cols"><span></span><span data-k="s" title="Sort by market cap">Symbol<i class="gr" data-i="0" title="Drag to resize (double-click to reset)"></i></span><span data-k="p">Last<i class="gr" data-i="1" title="Drag to resize (double-click to reset)"></i></span><span data-k="c">Chg%</span></div>
+  <div id="list"><div id="sp"><div id="in"></div><div id="dl" hidden></div></div><div id="msg">Loading…</div></div>
+</div>
+<!-- Mobile-only navigation; CSS hides this tab bar on desktop. -->
+<nav id="mnav" aria-label="Main navigation">
+  <button type="button" data-view="watch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6H20M8.5 12H20M8.5 18H20M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Watchlist</span></button>
+  <button type="button" data-view="chart" class="on" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="7" width="4" height="9" rx="1"/><path d="M7 3.5V7M7 16v4.5"/><rect x="15" y="5" width="4" height="8" rx="1"/><path d="M17 2V5M17 13v5"/></svg><span>Chart</span></button>
+</nav>
+<!-- Shared context-menu host for chart and watchlist actions. -->
+<div id="ctx" hidden></div>
+<div id="libErr" role="alert" hidden style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;text-align:center;background:#131722;color:#d1d4dc;font:14px/1.6 -apple-system,BlinkMacSystemFont,Roboto,sans-serif;z-index:99999">The chart library could not be loaded.<br>Check your network / VPN and reload the page.</div>
+<!-- Loads the vendor library and then the ordered app, indicator and drawing bundles. -->
+<script src="assets/js/loader.js"></script>
+
+  <script>
+    (() => { const setReplayTimezone = () => { const label = document.getElementById('replay-tz-label'); if (label) label.textContent = localStorage.getItem('tz') || localStorage.getItem('timezone') || 'Asia/Tehran'; }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setReplayTimezone); else setReplayTimezone(); })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+node_modules/
+/local-preview/
+.DS_Store
+*.log
+__pycache__/
+*.pyc
+# dist/min/ is a build artifact (npm run build:ci) that index.html loads; CI and deploy build it, it is not committed.
+dist/min/
